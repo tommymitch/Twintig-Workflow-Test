@@ -1,4 +1,5 @@
 import os
+import shutil
 import time
 
 import ximu3
@@ -7,7 +8,7 @@ import ximu3
 def connect(device_name: str) -> ximu3.Connection:
     devices = ximu3.PortScanner.scan()
 
-    time.sleep(0.5)
+    time.sleep(0.1)  # wait for ports to close
 
     devices = [d for d in devices if d.device_name == device_name]
 
@@ -28,7 +29,7 @@ def send_timestamp(connection: ximu3.Connection) -> None:
     responses = connection.send_commands([f'{{"timestamp":{time.time_ns() // 1000}}}'], 0, 500)
 
     if not responses:
-        raise Exception(f"No response to note command for {connection.get_info()}")
+        raise Exception(f"No response to for {connection.get_info()}")
 
     command_message = ximu3.CommandMessage.parse(responses[0])
 
@@ -36,17 +37,40 @@ def send_timestamp(connection: ximu3.Connection) -> None:
         raise Exception(command_message.error)
 
 
-pads_connection = connect("Twintig Tap Pads")
-glove_connection = connect("Twintig Carpus")
+# Connect to tap pads and carpus
+tap_pads_connection = connect("Twintig Tap Pads")
+carpus_connection = connect("Twintig Carpus")
 
-data_logger = ximu3.DataLogger(os.path.dirname(os.path.abspath(__file__)), "Test", [pads_connection, glove_connection])
+# Connect to IMUs
+connectin_infos = [ximu3.MuxConnectionInfo(c, carpus_connection) for c in range(65, 85)]  # mux channels 0x41 to 0x50
+
+imu_connections = [ximu3.Connection(c) for c in connectin_infos]
+
+for result in [c.open() for c in imu_connections]:
+    if result != ximu3.RESULT_OK:
+        raise Exception("Unable to open connection")
+
+# Check if logged data already exists
+destination = os.path.dirname(os.path.abspath(__file__))
+name = "Logged Data"
+
+path = os.path.join(destination, name)
+
+if os.path.isdir(path):
+    if input(f"Delete existing {name}?  [Y/N]\n") in ["y", "Y"]:
+        shutil.rmtree(path)
+
+# Start data logger
+data_logger = ximu3.DataLogger(destination, name, [tap_pads_connection] + imu_connections)
 
 result = data_logger.get_result()
 
 if result != ximu3.RESULT_OK:
     raise Exception(f"Data logger failed. {ximu3.result_to_string(result)}")
 
-send_timestamp(pads_connection)
-send_timestamp(glove_connection)
+# Set timestamps
+send_timestamp(tap_pads_connection)
+send_timestamp(carpus_connection)
 
+# Wait for user to stop logging
 input("Press Enter to stop logging")

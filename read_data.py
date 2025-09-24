@@ -3,15 +3,13 @@ import ximu3csv
 import matplotlib.pyplot as plt
 import numpy as np
 
-devices = ximu3csv.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Test"))
+devices = ximu3csv.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Logged Data"))
 
 devices = {d.device_name: d for d in devices}
 
-carpus = devices["Twintig Carpus"]
-pads = devices["Twintig Tap Pads"]
+for device in devices.values():
+    plt.plot(device.inertial.timestamp, np.linalg.norm(device.inertial.accelerometer.xyz, axis=1))
 
-plt.plot(carpus.inertial.timestamp, np.linalg.norm(carpus.inertial.accelerometer.xyz, axis=1))
-
-plt.plot(pads.notification.timestamp, np.ones_like(pads.notification.timestamp), "^")
+plt.plot(devices["Twintig Tap Pads"].notification.timestamp, np.ones_like(devices["Twintig Tap Pads"].notification.timestamp), "^")
 
 plt.show()
